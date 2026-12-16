@@ -1,0 +1,162 @@
+// Stateless BYOK LLM client. The API key arrives per request in a header,
+// is used for the upstream call only, and is never stored or logged.
+
+export interface LlmConfig {
+  provider: 'openai' | 'anthropic';
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+}
+
+export interface LlmMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+}
+
+export class LlmError extends Error {
+  status: number;
+  constructor(message: string, status = 502) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function configFromHeaders(h: Record<string, string | string[] | undefined>): LlmConfig {
+  const get = (k: string) => {
+    const v = h[k];
+    return (Array.isArray(v) ? v[0] : v)?.trim() ?? '';
+  };
+  const apiKey = get('x-llm-key');
+  const baseUrl = get('x-llm-base-url').replace(/\/+$/, '');
+  const model = get('x-llm-model');
+  let provider = get('x-llm-provider') as LlmConfig['provider'];
+  if (!apiKey) throw new LlmError('未配置 API Key：请点击右上角「模型设置」填写。', 401);
+  if (!baseUrl || !/^https?:\/\//.test(baseUrl)) throw new LlmError('Base URL 无效，需以 http(s):// 开头。', 400);
+  if (!model) throw new LlmError('请填写模型名称。', 400);
+  if (provider !== 'anthropic' && provider !== 'openai') provider = /anthropic\.com/.test(baseUrl) ? 'anthropic' : 'openai';
+  return { provider, baseUrl, apiKey, model };
+}
+
+function describeUpstreamError(status: number, body: string): string {
+  let detail = body.slice(0, 300);
+  try {
+    const j = JSON.parse(body);
+    detail = j?.error?.message || j?.message || j?.error || detail;
+    if (typeof detail !== 'string') detail = JSON.stringify(detail).slice(0, 300);
+  } catch {}
+  const hint =
+    status === 401 || status === 403
+      ? 'API Key 无效或无权限'
+      : status === 404
+        ? 'Base URL 或模型名不正确'
+        : status === 402 || status === 429
+          ? '额度不足或请求过于频繁'
+          : `上游返回 ${status}`;
+  return `${hint}：${detail}`;
+}
+
+async function* readSSE(res: Response): AsyncGenerator<string> {
+  const reader = res.body!.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    let idx: number;
+    while ((idx = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, idx).trim();
+      buf = buf.slice(idx + 1);
+      if (line.startsWith('data:')) yield line.slice(5).trim();
+    }
+  }
+  if (buf.trim().startsWith('data:')) yield buf.trim().slice(5).trim();
+}
+
+/** Stream text deltas from the configured provider. */
+export async function* streamChat(
+  cfg: LlmConfig,
+  messages: LlmMessage[],
+  opts: { signal?: AbortSignal; maxTokens?: number; temperature?: number } = {},
+): AsyncGenerator<string> {
+  const maxTokens = opts.maxTokens ?? 16000;
+  let res: Response;
+  try {
+    if (cfg.provider === 'anthropic') {
+      const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
+      const url = /\/v1$/.test(cfg.baseUrl) ? `${cfg.baseUrl}/messages` : `${cfg.baseUrl}/v1/messages`;
+      res = await fetch(url, {
+        method: 'POST',
+        signal: opts.signal,
+        headers: {
+          'content-type': 'application/json',
+          'x-api-key': cfg.apiKey,
+          'anthropic-version': '2023-06-01',
+        },
+        body: JSON.stringify({
+          model: cfg.model,
+          max_tokens: maxTokens,
+          stream: true,
+          system,
+          messages: messages.filter((m) => m.role !== 'system'),
+        }),
+      });
+    } else {
+      res = await fetch(`${cfg.baseUrl}/chat/completions`, {
+        method: 'POST',
+        signal: opts.signal,
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${cfg.apiKey}` },
+        body: JSON.stringify({
+          model: cfg.model,
+          stream: true,
+          max_tokens: maxTokens,
+          temperature: opts.temperature ?? 0.4,
+          messages,
+        }),
+      });
+    }
+  } catch (e: any) {
+    if (e?.name === 'AbortError') throw e;
+    throw new LlmError(`无法连接到 ${new URL(cfg.baseUrl).host}：${e?.cause?.code || e?.message || e}`);
+  }
+  if (!res.ok) throw new LlmError(describeUpstreamError(res.status, await res.text()), res.status === 401 ? 401 : 502);
+
+  for await (const data of readSSE(res)) {
+    if (!data || data === '[DONE]') continue;
+    let j: any;
+    try {
+      j = JSON.parse(data);
+    } catch {
+      continue;
+    }
+    if (j.error) throw new LlmError(j.error.message || JSON.stringify(j.error));
+    if (cfg.provider === 'anthropic') {
+      if (j.type === 'content_block_delta' && j.delta?.type === 'text_delta') yield j.delta.text;
+    } else {
+      const t = j.choices?.[0]?.delta?.content;
+      if (typeof t === 'string' && t) yield t;
+    }
+  }
+}
+
+export async function testConnection(cfg: LlmConfig): Promise<{ ok: true; latencyMs: number; sample: string }> {
+  const started = Date.now();
+  let sample = '';
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 30000);
+  try {
+    for await (const t of streamChat(cfg, [{ role: 'user', content: 'Reply with the single word: pong' }], {
+      signal: ctrl.signal,
+      maxTokens: 16,
+    })) {
+      sample += t;
+      if (sample.length > 40) break;
+    }
+  } catch (e: any) {
+    if (e?.name === 'AbortError') throw new LlmError('连接超时（30s）');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+  return { ok: true, latencyMs: Date.now() - started, sample: sample.trim() };
+}

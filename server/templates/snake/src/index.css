@@ -1,0 +1,29 @@
+.board {
+  background-image: linear-gradient(rgba(132, 204, 22, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(132, 204, 22, 0.06) 1px, transparent 1px);
+  background-size: 5% 5%;
+  box-shadow: 0 0 60px -10px rgba(132, 204, 22, 0.35);
+}
+.cell {
+  transition: left 0.08s linear, top 0.08s linear;
+}
+.food {
+  animation: pulse 1s ease-in-out infinite;
+  box-shadow: 0 0 12px #f43f5e;
+}
+@keyframes pulse {
+  50% {
+    transform: scale(0.7);
+  }
+}
+.pad {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  background: #1a2e22;
+  color: #bef264;
+  border: 1px solid #365314;
+}
+.pad:active {
+  background: #365314;
+}
