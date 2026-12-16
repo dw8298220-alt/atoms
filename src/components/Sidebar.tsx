@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
-  ChevronDown,
   Compass,
   FolderKanban,
   Home,
@@ -17,6 +16,7 @@ import { api, onProjectsChanged, projectsChanged } from '../lib/api';
 import { hasKey, openSettings, useSettings } from '../lib/settings';
 import type { ProjectSummary } from '../shared/protocol';
 import { toast } from './Toaster';
+import WorkspaceMenu from './WorkspaceMenu';
 
 const NAV = [
   { to: '/', label: '首页', icon: Home },
@@ -87,11 +87,7 @@ export default function Sidebar({ collapsed, onToggle, overlay }: { collapsed: b
         </button>
       </div>
 
-      <button className="mb-3 flex items-center gap-2.5 rounded-xl border border-line bg-white/60 px-2.5 py-2 text-left text-sm hover:bg-white">
-        <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#8b93e8] text-xs font-semibold text-white">G</span>
-        <span className="flex-1 truncate">访客的工作区</span>
-        <ChevronDown className="h-4 w-4 text-zinc-500" />
-      </button>
+      <WorkspaceMenu />
 
       <nav className="space-y-0.5">
         {NAV.map((n) => (

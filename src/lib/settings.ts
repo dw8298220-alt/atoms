@@ -69,6 +69,35 @@ export function llmHeaders(s = current): Record<string, string> {
 }
 
 // Anonymous workspace identity (no sign-up): a random id kept in this browser.
+// Clearing site data loses it, so it can be exported as a recovery link
+// (/?ws=<id>) and restored on any browser.
+export const isValidWorkspaceId = (id: string) => /^[A-Za-z0-9_-]{8,64}$/.test(id);
+
+export function setWorkspaceId(id: string) {
+  localStorage.setItem('atoms-demo:ws', id);
+}
+
+/** Accepts a raw id or a full recovery link. Returns the id or null. */
+export function parseWorkspaceInput(input: string): string | null {
+  const s = input.trim();
+  let id = s;
+  try {
+    id = new URL(s).searchParams.get('ws') ?? s;
+  } catch {}
+  return isValidWorkspaceId(id) ? id : null;
+}
+
+/** Apply ?ws=<id> from the URL (recovery link), then strip it from the address bar. */
+export function applyWorkspaceFromUrl() {
+  const url = new URL(location.href);
+  const ws = url.searchParams.get('ws');
+  if (ws === null) return false;
+  if (isValidWorkspaceId(ws)) setWorkspaceId(ws);
+  url.searchParams.delete('ws');
+  history.replaceState(null, '', url.pathname + url.search + url.hash);
+  return isValidWorkspaceId(ws);
+}
+
 export function workspaceId(): string {
   let id = localStorage.getItem('atoms-demo:ws');
   if (!id) {
