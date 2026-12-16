@@ -14,7 +14,17 @@ if (existsSync(dist)) {
     if (req.path.startsWith('/assets/') || req.path === '/sandbox.html') res.setHeader('access-control-allow-origin', '*');
     next();
   });
-  app.use(express.static(dist, { index: false, maxAge: '1h' }));
+  // HTML must always revalidate: after a redeploy a cached sandbox.html would
+  // reference hashed assets that no longer exist and the preview goes blank.
+  // Hashed files under /assets never change, so they can be cached forever.
+  app.use(
+    express.static(dist, {
+      index: false,
+      setHeaders(res, path) {
+        res.setHeader('cache-control', /[\\/]assets[\\/]/.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache');
+      },
+    }),
+  );
   app.get(/^(?!\/api\/).*/, (_req, res) => res.sendFile(resolve(dist, 'index.html')));
 }
 
