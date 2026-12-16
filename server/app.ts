@@ -175,8 +175,13 @@ export function createApp() {
   app.post('/api/projects/:id/chat', wrap(chatHandler));
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
-    console.error('[error]', err?.message || err);
-    if (!res.headersSent) res.status(500).json({ error: '服务器内部错误：' + (err?.message || '') });
+    // Log a scrubbed message server-side only; clients get a generic error so
+    // database hosts/credentials in driver errors never leave the server.
+    const msg = String(err?.message || err)
+      .replace(/postgres(ql)?:\/\/[^\s'"]+/gi, 'postgresql://[已隐藏]')
+      .replace(/\b(npg|sk|ghp)[-_][A-Za-z0-9_-]{6,}/g, '[已隐藏]');
+    console.error('[error]', msg);
+    if (!res.headersSent) res.status(500).json({ error: '服务器内部错误，请稍后重试' });
   });
   return app;
 }
