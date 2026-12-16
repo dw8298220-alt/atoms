@@ -4,6 +4,16 @@ import { PRESETS, getSettings, llmHeaders, onOpenSettings, saveSettings, type Ll
 import { api } from '../lib/api';
 import { toast } from './Toaster';
 
+// Keys with a recognizable prefix switch to the matching provider, so an
+// OpenRouter/Anthropic key is never sent to the default DeepSeek endpoint.
+function detectPreset(key: string, currentPreset: string): Partial<LlmSettings> {
+  const k = key.trim();
+  const id = k.startsWith('sk-or-') ? 'openrouter' : k.startsWith('sk-ant-') ? 'anthropic' : null;
+  if (!id || id === currentPreset) return {};
+  const p = PRESETS.find((x) => x.id === id)!;
+  return { presetId: p.id, provider: p.provider, baseUrl: p.baseUrl, model: p.model };
+}
+
 export default function SettingsModal() {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<string | undefined>();
@@ -75,7 +85,7 @@ export default function SettingsModal() {
         <label className="mb-1.5 block text-xs font-medium text-zinc-600">API Key</label>
         <div className="relative mb-3">
           <input className={input + ' pr-10 font-mono'} type={show ? 'text' : 'password'} value={draft.apiKey} autoFocus
-            placeholder="sk-..." onChange={(e) => set({ apiKey: e.target.value })} autoComplete="off" spellCheck={false} />
+            placeholder="sk-..." onChange={(e) => set({ apiKey: e.target.value, ...detectPreset(e.target.value, draft.presetId) })} autoComplete="off" spellCheck={false} />
           <button onClick={() => setShow(!show)} className="absolute top-1/2 right-2.5 -translate-y-1/2 text-zinc-400 hover:text-zinc-700">
             {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </button>
