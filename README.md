@@ -52,18 +52,26 @@ npm run dev          # API :8787 + Vite :5173，打开 http://localhost:5173
 npm run build && npm start   # http://localhost:8787
 ```
 
-需要 Node ≥ 24（使用原生 TypeScript 类型擦除和 `node:sqlite`，服务端零构建）。
+需要 Node ≥ 22.18（使用原生 TypeScript 类型擦除和 `node:sqlite`，服务端零构建）。
 
 ## 部署
 
-单进程、单个 SQLite 文件，任何能跑 Docker 并挂载持久卷的平台都可以：
+### 方式一：Vercel（无需服务器，推荐）
+
+1. 在 Vercel 导入本仓库（Framework 选 Other，其余保持默认；`vercel.json` 已配置构建命令）。
+2. 项目 **Storage → Create Database → Neon (Postgres)**，连接到本项目，`DATABASE_URL` 会自动注入。
+3. 重新部署（Deployments → Redeploy）。
+
+构建命令 `npm run build:vercel` 通过 [Build Output API](https://vercel.com/docs/build-output-api) 生成：静态前端 + 一个打包好的 Express 函数（支持 SSE 流式，`maxDuration` 300s）。未配置数据库时会退回临时 SQLite（数据会丢失，仅供试跑）。
+
+### 方式二：Docker / 自有服务器
 
 ```bash
 docker build -t atoms-demo .
 docker run -d -p 8787:8787 -v atoms-data:/data atoms-demo
 ```
 
-Railway / Render / Fly.io / Zeabur / 自有 VPS 都适用，只需挂载 `/data` 卷。注意不要部署到无持久磁盘的 Serverless 平台，否则数据库会丢失。
+数据层同时支持 SQLite（本地、Docker）和 Postgres（设置 `DATABASE_URL`），代码一致。
 
 ## 未完成与后续规划（按优先级）
 

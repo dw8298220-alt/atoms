@@ -1,6 +1,6 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { addMessage, addVersion, createProject, db } from './db.ts';
+import { addMessage, addVersion, createProject } from './db.ts';
 import type { FileMap } from '../src/shared/protocol.ts';
 
 const TEMPLATES = [
@@ -40,30 +40,27 @@ function readTree(root: string): FileMap {
   return files;
 }
 
-export function seedTemplates() {
-  const base = resolve(import.meta.dirname, 'templates');
-  db.exec('BEGIN');
-  try {
-    for (const t of TEMPLATES) {
-      db.prepare('DELETE FROM projects WHERE id = ?').run(t.id);
-      createProject({ id: t.id, workspaceId: '__templates__', title: t.title, description: t.description, mode: 'build', isTemplate: true });
-      const files = readTree(join(base, t.dir));
-      addMessage({ projectId: t.id, role: 'user', content: t.prompt, meta: {} });
-      const v = addVersion(t.id, files, t.description);
-      const body = Object.keys(files)
-        .map((p) => `<file path="${p}">\n${files[p]}</file>`)
-        .join('\n');
-      addMessage({
-        projectId: t.id,
-        role: 'agent',
-        agent: 'alex',
-        content: `好的，我来实现「${t.title}」。\n${body}\n已完成：${t.description}。可以直接在右侧预览中体验。\n<suggestions>\n- 添加深色模式\n- 增加数据导出\n- 优化移动端布局\n</suggestions>`,
-        meta: { version: v.n },
-      });
-    }
-    db.exec('COMMIT');
-  } catch (e) {
-    db.exec('ROLLBACK');
-    throw e;
+/** Idempotent: only creates templates that don't exist yet (safe on concurrent cold starts). */
+export async function seedTemplates() {
+  const base =
+    process.env.TEMPLATES_DIR ||
+    [resolve(process.cwd(), 'server/templates'), '/var/task/server/templates'].find((p) => existsSync(p)) ||
+    resolve('server/templates');
+  for (const t of TEMPLATES) {
+    const created = await createProject({ id: t.id, workspaceId: '__templates__', title: t.title, description: t.description, mode: 'build', isTemplate: true });
+    if (!created) continue;
+    const files = readTree(join(base, t.dir));
+    await addMessage({ projectId: t.id, role: 'user', content: t.prompt, meta: {} });
+    const v = await addVersion(t.id, files, t.description);
+    const body = Object.keys(files)
+      .map((p) => `<file path="${p}">\n${files[p]}</file>`)
+      .join('\n');
+    await addMessage({
+      projectId: t.id,
+      role: 'agent',
+      agent: 'alex',
+      content: `好的，我来实现「${t.title}」。\n${body}\n已完成：${t.description}。可以直接在右侧预览中体验。\n<suggestions>\n- 添加深色模式\n- 增加数据导出\n- 优化移动端布局\n</suggestions>`,
+      meta: { version: v.n },
+    });
   }
 }
