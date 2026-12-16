@@ -62,7 +62,7 @@ export default function Home() {
 
   return (
     <div className="mx-auto flex min-h-full max-w-[1100px] flex-col px-5 pb-10">
-      <div className="flex justify-end pt-4">
+      <div className="hidden justify-end pt-4 md:flex">
         <button onClick={() => openSettings()}
           className="flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm ring-1 ring-line hover:ring-zinc-300">
           <KeyRound className="h-4 w-4" />
@@ -71,7 +71,7 @@ export default function Home() {
         </button>
       </div>
 
-      <div className="mt-[9vh] flex flex-col items-center">
+      <div className="mt-8 flex flex-col items-center md:mt-[9vh]">
         <div className="mb-5 flex items-center gap-2 rounded-full bg-white/70 px-3 py-1.5 text-xs text-zinc-600 ring-1 ring-line">
           <TeamStack size={20} /> Mike · Emma · Bob · Alex 随时待命
         </div>

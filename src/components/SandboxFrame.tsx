@@ -1,3 +1,4 @@
+declare const __BUILD_ID__: string;
 import { useEffect, useRef } from 'react';
 import type { FileMap, SelectedElement } from '../shared/protocol';
 
@@ -81,7 +82,7 @@ export default function SandboxFrame({ files, storageKey, inspect, onSelect, onE
       key={reloadKey}
       ref={ref}
       title={title ?? 'preview'}
-      src="/sandbox.html"
+      src={`/sandbox.html?v=${__BUILD_ID__}`}
       sandbox="allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock"
       allow="clipboard-write; fullscreen"
       className={className}

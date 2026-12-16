@@ -25,6 +25,9 @@ if (existsSync(dist)) {
       },
     }),
   );
+  // A missing hashed asset must 404, not fall back to index.html (which the
+  // browser would reject as a module script with a confusing MIME error).
+  app.get(/^\/assets\//, (_req, res) => res.status(404).end());
   app.get(/^(?!\/api\/).*/, (_req, res) => res.sendFile(resolve(dist, 'index.html')));
 }
 
