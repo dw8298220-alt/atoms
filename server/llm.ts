@@ -37,6 +37,14 @@ export function configFromHeaders(h: Record<string, string | string[] | undefine
   return { provider, baseUrl, apiKey, model };
 }
 
+// Upstream error bodies sometimes echo (parts of) the key; scrub before the
+// text is returned to the client or persisted with the chat message.
+function redact(text: string, apiKey: string): string {
+  let out = text.replace(/\b(sk|ghp|gho|xox[abp])[-_][A-Za-z0-9_-]{8,}/g, '[已隐藏]').replace(/\*{2,}[A-Za-z0-9]{2,8}/g, '****');
+  if (apiKey && apiKey.length >= 8) out = out.split(apiKey).join('[已隐藏]').split(apiKey.slice(-6)).join('******');
+  return out;
+}
+
 function describeUpstreamError(status: number, body: string): string {
   let detail = body.slice(0, 300);
   try {
@@ -119,7 +127,7 @@ export async function* streamChat(
     if (e?.name === 'AbortError') throw e;
     throw new LlmError(`无法连接到 ${new URL(cfg.baseUrl).host}：${e?.cause?.code || e?.message || e}`);
   }
-  if (!res.ok) throw new LlmError(describeUpstreamError(res.status, await res.text()), res.status === 401 ? 401 : 502);
+  if (!res.ok) throw new LlmError(redact(describeUpstreamError(res.status, await res.text()), cfg.apiKey), res.status === 401 ? 401 : 502);
 
   for await (const data of readSSE(res)) {
     if (!data || data === '[DONE]') continue;
@@ -129,7 +137,7 @@ export async function* streamChat(
     } catch {
       continue;
     }
-    if (j.error) throw new LlmError(j.error.message || JSON.stringify(j.error));
+    if (j.error) throw new LlmError(redact(j.error.message || JSON.stringify(j.error), cfg.apiKey));
     if (cfg.provider === 'anthropic') {
       if (j.type === 'content_block_delta' && j.delta?.type === 'text_delta') yield j.delta.text;
     } else {
