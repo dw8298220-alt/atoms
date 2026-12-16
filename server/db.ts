@@ -118,9 +118,11 @@ function toSummary(r: Row): ProjectSummary {
   };
 }
 
+/** All visitors' projects are shared for viewing; `mine` marks the caller's own (editable) ones. */
 export async function listProjects(workspaceId: string): Promise<ProjectSummary[]> {
-  const rows = await q('SELECT * FROM projects WHERE workspace_id = ? AND is_template = 0 ORDER BY updated_at DESC LIMIT 200', [workspaceId]);
-  return rows.map(toSummary);
+  // Others' empty projects (nothing generated yet) are hidden to keep the shared list useful.
+  const rows = await q('SELECT * FROM projects WHERE is_template = 0 AND (current_version > 0 OR workspace_id = ?) ORDER BY updated_at DESC LIMIT 300', [workspaceId]);
+  return rows.map((r) => ({ ...toSummary(r), mine: r.workspace_id === workspaceId }));
 }
 
 export async function listTemplates(): Promise<ProjectSummary[]> {

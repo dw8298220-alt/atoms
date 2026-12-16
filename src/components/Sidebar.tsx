@@ -106,11 +106,12 @@ export default function Sidebar({ collapsed, onToggle, overlay }: { collapsed: b
             <NavLink to={`/chat/${p.id}`}
               className={({ isActive }) => `block truncate rounded-xl px-3 py-2 pr-8 text-[14px] ${isActive ? 'bg-black/[.07]' : 'hover:bg-black/5'}`}>
               {p.title}
+              {!p.mine && <span className="ml-1.5 text-[11px] text-mute">共享</span>}
             </NavLink>
-            <button onClick={() => setMenu(menu === p.id ? null : p.id)}
+            {p.mine && <button onClick={() => setMenu(menu === p.id ? null : p.id)}
               className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-md p-1 text-zinc-500 opacity-0 group-hover:opacity-100 hover:bg-black/5" title="更多操作">
               <MoreHorizontal className="h-4 w-4" />
-            </button>
+            </button>}
             {menu === p.id && (
               <div className="absolute right-0 z-20 mt-1 w-32 rounded-xl bg-white p-1 text-sm shadow-lg ring-1 ring-black/5" onMouseLeave={() => setMenu(null)}>
                 <button onClick={() => rename(p)} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-zinc-100"><Pencil className="h-3.5 w-3.5" />重命名</button>

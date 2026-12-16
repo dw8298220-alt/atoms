@@ -17,6 +17,8 @@ export interface ProjectSummary {
   isTemplate?: boolean;
   description?: string;
   forkedFrom?: string | null;
+  /** True when the project belongs to the requesting workspace. */
+  mine?: boolean;
 }
 
 export interface VersionInfo {

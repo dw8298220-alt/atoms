@@ -76,9 +76,9 @@ export default function ProjectCard({ p }: { p: ProjectSummary }) {
       <div className="flex items-start gap-2 px-1 pt-2.5 pb-1">
         <div className="min-w-0 flex-1">
           <div className="truncate text-[15px] font-medium">{p.title}</div>
-          <div className="truncate text-xs text-mute">{p.isTemplate ? p.description : `v${p.currentVersion} · ${timeAgo(p.updatedAt)}`}</div>
+          <div className="truncate text-xs text-mute">{p.isTemplate ? p.description : `${p.mine === false ? '共享 · ' : ''}v${p.currentVersion} · ${timeAgo(p.updatedAt)}`}</div>
         </div>
-        {p.isTemplate && (
+        {(p.isTemplate || p.mine === false) && (
           <button onClick={remix} disabled={busy}
             className="flex shrink-0 items-center gap-1 rounded-full bg-ink px-3 py-1.5 text-xs text-white opacity-0 transition group-hover:opacity-100">
             {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Copy className="h-3 w-3" />} 使用
