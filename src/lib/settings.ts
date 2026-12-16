@@ -29,6 +29,17 @@ let current: LlmSettings = (() => {
 })();
 const listeners = new Set<() => void>();
 
+// Keep every open tab in sync when settings change (or are cleared) elsewhere.
+window.addEventListener('storage', (e) => {
+  if (e.key !== KEY && e.key !== null) return;
+  try {
+    current = { ...DEFAULT, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
+  } catch {
+    current = DEFAULT;
+  }
+  listeners.forEach((l) => l());
+});
+
 export function getSettings() {
   return current;
 }
