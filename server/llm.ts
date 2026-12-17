@@ -85,7 +85,7 @@ async function* readSSE(res: Response): AsyncGenerator<string> {
 export async function* streamChat(
   cfg: LlmConfig,
   messages: LlmMessage[],
-  opts: { signal?: AbortSignal; maxTokens?: number; temperature?: number } = {},
+  opts: { signal?: AbortSignal; maxTokens?: number; temperature?: number; onReasoning?: (chars: number) => void } = {},
 ): AsyncGenerator<string> {
   const maxTokens = opts.maxTokens ?? 16000;
   let res: Response;
@@ -120,6 +120,9 @@ export async function* streamChat(
           max_tokens: maxTokens,
           temperature: opts.temperature ?? 0.4,
           messages,
+          // Reasoning models on OpenRouter otherwise think for minutes and can
+          // spend the whole output budget before writing any content.
+          ...(/openrouter\.ai/.test(cfg.baseUrl) ? { reasoning: { effort: 'low' } } : {}),
         }),
       });
     }
@@ -129,6 +132,8 @@ export async function* streamChat(
   }
   if (!res.ok) throw new LlmError(redact(describeUpstreamError(res.status, await res.text()), cfg.apiKey), res.status === 401 ? 401 : 502);
 
+  let reasoned = 0;
+  let produced = false;
   for await (const data of readSSE(res)) {
     if (!data || data === '[DONE]') continue;
     let j: any;
@@ -139,11 +144,30 @@ export async function* streamChat(
     }
     if (j.error) throw new LlmError(redact(j.error.message || JSON.stringify(j.error), cfg.apiKey));
     if (cfg.provider === 'anthropic') {
-      if (j.type === 'content_block_delta' && j.delta?.type === 'text_delta') yield j.delta.text;
+      if (j.type === 'content_block_delta' && j.delta?.type === 'text_delta') {
+        produced = true;
+        yield j.delta.text;
+      } else if (j.type === 'content_block_delta' && j.delta?.type === 'thinking_delta') {
+        reasoned += j.delta.thinking?.length ?? 0;
+        opts.onReasoning?.(reasoned);
+      }
     } else {
-      const t = j.choices?.[0]?.delta?.content;
-      if (typeof t === 'string' && t) yield t;
+      const delta = j.choices?.[0]?.delta ?? {};
+      // OpenRouter streams reasoning as `reasoning`, DeepSeek as `reasoning_content`.
+      const r = delta.reasoning ?? delta.reasoning_content;
+      if (typeof r === 'string' && r) {
+        reasoned += r.length;
+        opts.onReasoning?.(reasoned);
+      }
+      const t = delta.content;
+      if (typeof t === 'string' && t) {
+        produced = true;
+        yield t;
+      }
     }
+  }
+  if (!produced && reasoned > 0) {
+    throw new LlmError('模型只输出了思考过程，没有输出正文（可能思考用尽了输出额度）。请重试，或换一个非推理模型。');
   }
 }
 

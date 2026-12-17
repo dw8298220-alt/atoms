@@ -61,6 +61,8 @@ export type StreamEvent =
   | { type: 'user'; message: ChatMessage }
   | { type: 'agent_start'; agent: AgentId; id: string }
   | { type: 'delta'; agent: AgentId; id: string; text: string }
+  /** Reasoning progress of a thinking model, in characters (content not exposed). */
+  | { type: 'thinking'; agent: AgentId; id: string; chars: number }
   | { type: 'agent_end'; agent: AgentId; message: ChatMessage }
   | { type: 'version'; version: VersionInfo; files: FileMap }
   | { type: 'title'; title: string }

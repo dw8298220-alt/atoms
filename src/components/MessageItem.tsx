@@ -8,6 +8,8 @@ export interface LiveAgent {
   id: string;
   agent: AgentId;
   text: string;
+  /** Characters of model reasoning so far (thinking models only). */
+  thinking?: number;
 }
 
 function AgentHeader({ agent }: { agent: AgentId }) {
@@ -87,6 +89,7 @@ export default function MessageItem({ message, live, onViewVersion, onRestore, o
   const agent = (message?.agent ?? live?.agent)!;
   const text = message?.content ?? live?.text ?? '';
   const streaming = !!live;
+  const thinkLabel = live?.thinking ? `思考中… 已思考 ${live.thinking.toLocaleString()} 字` : '思考中…';
   const meta = message?.meta ?? {};
 
   if (agent === 'emma' || agent === 'bob') {
@@ -98,7 +101,7 @@ export default function MessageItem({ message, live, onViewVersion, onRestore, o
             {streaming ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3 text-emerald-600" />}
             {agent === 'emma' ? '产品方案' : '架构设计'}
           </div>
-          {text ? <Markdown text={text} className={streaming ? 'caret' : ''} /> : <span className="shimmer-text text-sm">思考中…</span>}
+          {text ? <Markdown text={text} className={streaming ? 'caret' : ''} /> : <span className="shimmer-text text-sm">{thinkLabel}</span>}
           {meta.error && <ErrorBox text={meta.error} onRetry={onRetry} />}
         </div>
       </div>
@@ -112,7 +115,7 @@ export default function MessageItem({ message, live, onViewVersion, onRestore, o
       <AgentHeader agent={agent} />
       <div className="ml-10">
         {parsed.steps.length > 0 && <Steps steps={parsed.steps} streaming={streaming} />}
-        {prose.length === 0 && streaming && parsed.steps.length === 0 && <div className="shimmer-text py-1 text-[15px]">思考中…</div>}
+        {prose.length === 0 && streaming && parsed.steps.length === 0 && <div className="shimmer-text py-1 text-[15px]">{thinkLabel}</div>}
         {prose.map((p, i) => (
           <Markdown key={i} text={p} className={`text-[15px] leading-[1.75] ${streaming && i === prose.length - 1 && !parsed.steps.some((s) => !s.done) ? 'caret' : ''}`} />
         ))}

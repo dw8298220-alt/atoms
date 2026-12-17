@@ -238,8 +238,15 @@ async function chatHandler(req: Request, res: Response) {
       const id = newId();
       send({ type: 'agent_start', agent, id });
       let text = '';
+      let lastThink = 0;
+      const onReasoning = (chars: number) => {
+        const now = Date.now();
+        if (now - lastThink < 400) return;
+        lastThink = now;
+        send({ type: 'thinking', agent, id, chars });
+      };
       try {
-        for await (const t of streamChat(cfg, messages, { signal: ctrl.signal, maxTokens })) {
+        for await (const t of streamChat(cfg, messages, { signal: ctrl.signal, maxTokens, onReasoning })) {
           text += t;
           send({ type: 'delta', agent, id, text: t });
         }
@@ -268,9 +275,9 @@ async function chatHandler(req: Request, res: Response) {
 
     let plan: { emma?: string; bob?: string } | undefined;
     if (mode === 'plan') {
-      const emma = await runAgent('emma', buildPlannerMessages('emma', { prompt, files }), 1200);
+      const emma = await runAgent('emma', buildPlannerMessages('emma', { prompt, files }), 4000);
       send({ type: 'agent_end', agent: 'emma', message: await addMessage({ id: emma.id, projectId, role: 'agent', agent: 'emma', content: emma.text, meta: {} }) });
-      const bob = await runAgent('bob', buildPlannerMessages('bob', { prompt, files, emma: emma.text }), 1200);
+      const bob = await runAgent('bob', buildPlannerMessages('bob', { prompt, files, emma: emma.text }), 4000);
       send({ type: 'agent_end', agent: 'bob', message: await addMessage({ id: bob.id, projectId, role: 'agent', agent: 'bob', content: bob.text, meta: {} }) });
       plan = { emma: emma.text, bob: bob.text };
     }

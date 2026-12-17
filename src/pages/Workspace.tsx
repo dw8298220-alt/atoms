@@ -157,6 +157,9 @@ export default function Workspace({ readOnly = false }: { readOnly?: boolean }) 
             case 'agent_start':
               setLive((l) => [...l, { id: ev.id, agent: ev.agent, text: '' }]);
               break;
+            case 'thinking':
+              setLive((l) => l.map((x) => (x.id === ev.id ? { ...x, thinking: ev.chars } : x)));
+              break;
             case 'delta':
               setLive((l) => l.map((x) => (x.id === ev.id ? { ...x, text: x.text + ev.text } : x)));
               break;
