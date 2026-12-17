@@ -29,6 +29,8 @@ import {
   type StreamEvent,
 } from '../src/shared/protocol.ts';
 
+const THINKING_CAP = 30000;
+
 type Handler = (req: Request, res: Response) => unknown;
 const wrap = (fn: Handler) => (req: Request, res: Response, next: NextFunction) => Promise.resolve(fn(req, res)).catch(next);
 
@@ -238,19 +240,29 @@ async function chatHandler(req: Request, res: Response) {
       const id = newId();
       send({ type: 'agent_start', agent, id });
       let text = '';
+      // Reasoning is forwarded in small batches and kept (capped) with the message.
+      let thinking = '';
+      let pending = '';
       let lastThink = 0;
-      const onReasoning = (chars: number) => {
-        const now = Date.now();
-        if (now - lastThink < 400) return;
-        lastThink = now;
-        send({ type: 'thinking', agent, id, chars });
+      const flushThinking = () => {
+        if (pending) send({ type: 'thinking', agent, id, text: pending });
+        pending = '';
+        lastThink = Date.now();
+      };
+      const onReasoning = (chunk: string) => {
+        if (thinking.length < THINKING_CAP) thinking += chunk;
+        pending += chunk;
+        if (Date.now() - lastThink > 150) flushThinking();
       };
       try {
         for await (const t of streamChat(cfg, messages, { signal: ctrl.signal, maxTokens, onReasoning })) {
+          if (pending) flushThinking();
           text += t;
           send({ type: 'delta', agent, id, text: t });
         }
+        flushThinking();
       } catch (e: any) {
+        flushThinking();
         const stopped = ctrl.signal.aborted;
         const msg = await addMessage({
           id,
@@ -258,12 +270,12 @@ async function chatHandler(req: Request, res: Response) {
           role: 'agent',
           agent,
           content: text,
-          meta: stopped ? { stopped: true } : { error: e?.message || String(e) },
+          meta: { ...(stopped ? { stopped: true } : { error: e?.message || String(e) }), ...(thinking ? { thinking } : {}) },
         });
         send({ type: 'agent_end', agent, message: msg });
         throw e;
       }
-      return { id, text };
+      return { id, text, thinking: thinking || undefined };
     };
 
     const dispatch = mikeDispatch(mode, isFirst);
@@ -276,9 +288,9 @@ async function chatHandler(req: Request, res: Response) {
     let plan: { emma?: string; bob?: string } | undefined;
     if (mode === 'plan') {
       const emma = await runAgent('emma', buildPlannerMessages('emma', { prompt, files }), 4000);
-      send({ type: 'agent_end', agent: 'emma', message: await addMessage({ id: emma.id, projectId, role: 'agent', agent: 'emma', content: emma.text, meta: {} }) });
+      send({ type: 'agent_end', agent: 'emma', message: await addMessage({ id: emma.id, projectId, role: 'agent', agent: 'emma', content: emma.text, meta: { thinking: emma.thinking } }) });
       const bob = await runAgent('bob', buildPlannerMessages('bob', { prompt, files, emma: emma.text }), 4000);
-      send({ type: 'agent_end', agent: 'bob', message: await addMessage({ id: bob.id, projectId, role: 'agent', agent: 'bob', content: bob.text, meta: {} }) });
+      send({ type: 'agent_end', agent: 'bob', message: await addMessage({ id: bob.id, projectId, role: 'agent', agent: 'bob', content: bob.text, meta: { thinking: bob.thinking } }) });
       plan = { emma: emma.text, bob: bob.text };
     }
 
@@ -303,7 +315,7 @@ async function chatHandler(req: Request, res: Response) {
         role: 'agent',
         agent: 'alex',
         content: alex.text,
-        meta: { version: versionN, ...(truncated ? { error: '输出被截断：有文件未写完，可发送「继续」让 Alex 补全。' } : {}) },
+        meta: { version: versionN, thinking: alex.thinking, ...(truncated ? { error: '输出被截断：有文件未写完，可发送「继续」让 Alex 补全。' } : {}) },
       }),
     });
   } catch (e: any) {

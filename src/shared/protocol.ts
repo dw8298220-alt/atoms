@@ -38,6 +38,8 @@ export interface ChatMessage {
     selection?: SelectedElement | null;
     error?: string;
     stopped?: boolean;
+    /** The model's reasoning for this reply (thinking models only, capped). */
+    thinking?: string;
   };
   createdAt: number;
 }
@@ -61,8 +63,8 @@ export type StreamEvent =
   | { type: 'user'; message: ChatMessage }
   | { type: 'agent_start'; agent: AgentId; id: string }
   | { type: 'delta'; agent: AgentId; id: string; text: string }
-  /** Reasoning progress of a thinking model, in characters (content not exposed). */
-  | { type: 'thinking'; agent: AgentId; id: string; chars: number }
+  /** A chunk of a thinking model's reasoning. */
+  | { type: 'thinking'; agent: AgentId; id: string; text: string }
   | { type: 'agent_end'; agent: AgentId; message: ChatMessage }
   | { type: 'version'; version: VersionInfo; files: FileMap }
   | { type: 'title'; title: string }

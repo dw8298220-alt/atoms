@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { AlertCircle, Check, CheckCircle2, ChevronDown, Copy, FilePen, FileX, History, Loader2, MousePointerClick, RotateCcw } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { AlertCircle, Brain, Check, CheckCircle2, ChevronDown, Copy, FilePen, FileX, History, Loader2, MousePointerClick, RotateCcw } from 'lucide-react';
 import AgentAvatar from './AgentAvatar';
 import Markdown from './Markdown';
 import { AGENTS, parseAgentOutput, type AgentId, type ChatMessage } from '../shared/protocol';
@@ -8,8 +8,32 @@ export interface LiveAgent {
   id: string;
   agent: AgentId;
   text: string;
-  /** Characters of model reasoning so far (thinking models only). */
-  thinking?: number;
+  /** Model reasoning streamed so far (thinking models only). */
+  thinking?: string;
+}
+
+/** Collapsible model reasoning: open and auto-scrolling while the model thinks, folded afterwards. */
+function ThinkingBlock({ text, active }: { text: string; active: boolean }) {
+  const [open, setOpen] = useState<boolean | null>(null);
+  const shown = open ?? active;
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (shown && active && box.current) box.current.scrollTop = box.current.scrollHeight;
+  }, [text, shown, active]);
+  return (
+    <div className="mb-2">
+      <button onClick={() => setOpen(!shown)} className="flex items-center gap-1.5 text-[13px] text-zinc-500 hover:text-ink">
+        {active ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Brain className="h-3.5 w-3.5" />}
+        <span className={active ? 'shimmer-text' : ''}>{active ? '思考中' : '思考过程'} · {text.length.toLocaleString()} 字</span>
+        <ChevronDown className={`h-3.5 w-3.5 transition ${shown ? 'rotate-180' : ''}`} />
+      </button>
+      {shown && (
+        <div ref={box} className="scroll-thin mt-1.5 max-h-56 overflow-y-auto border-l-2 border-zinc-200 pl-3 text-[13px] leading-relaxed whitespace-pre-wrap text-zinc-500">
+          {text}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function AgentHeader({ agent }: { agent: AgentId }) {
@@ -89,7 +113,9 @@ export default function MessageItem({ message, live, onViewVersion, onRestore, o
   const agent = (message?.agent ?? live?.agent)!;
   const text = message?.content ?? live?.text ?? '';
   const streaming = !!live;
-  const thinkLabel = live?.thinking ? `思考中… 已思考 ${live.thinking.toLocaleString()} 字` : '思考中…';
+  const thinking = message?.meta.thinking ?? live?.thinking ?? '';
+  const reasoningNow = streaming && !!thinking && !text;
+  const thinkLabel = '思考中…';
   const meta = message?.meta ?? {};
 
   if (agent === 'emma' || agent === 'bob') {
@@ -101,7 +127,8 @@ export default function MessageItem({ message, live, onViewVersion, onRestore, o
             {streaming ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3 text-emerald-600" />}
             {agent === 'emma' ? '产品方案' : '架构设计'}
           </div>
-          {text ? <Markdown text={text} className={streaming ? 'caret' : ''} /> : <span className="shimmer-text text-sm">{thinkLabel}</span>}
+          {thinking && <ThinkingBlock text={thinking} active={reasoningNow} />}
+          {text ? <Markdown text={text} className={streaming ? 'caret' : ''} /> : !thinking && <span className="shimmer-text text-sm">{thinkLabel}</span>}
           {meta.error && <ErrorBox text={meta.error} onRetry={onRetry} />}
         </div>
       </div>
@@ -114,8 +141,9 @@ export default function MessageItem({ message, live, onViewVersion, onRestore, o
     <div className="fade-up group">
       <AgentHeader agent={agent} />
       <div className="ml-10">
+        {thinking && <ThinkingBlock text={thinking} active={reasoningNow} />}
         {parsed.steps.length > 0 && <Steps steps={parsed.steps} streaming={streaming} />}
-        {prose.length === 0 && streaming && parsed.steps.length === 0 && <div className="shimmer-text py-1 text-[15px]">{thinkLabel}</div>}
+        {prose.length === 0 && streaming && parsed.steps.length === 0 && !thinking && <div className="shimmer-text py-1 text-[15px]">{thinkLabel}</div>}
         {prose.map((p, i) => (
           <Markdown key={i} text={p} className={`text-[15px] leading-[1.75] ${streaming && i === prose.length - 1 && !parsed.steps.some((s) => !s.done) ? 'caret' : ''}`} />
         ))}

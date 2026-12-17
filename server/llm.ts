@@ -85,7 +85,7 @@ async function* readSSE(res: Response): AsyncGenerator<string> {
 export async function* streamChat(
   cfg: LlmConfig,
   messages: LlmMessage[],
-  opts: { signal?: AbortSignal; maxTokens?: number; temperature?: number; onReasoning?: (chars: number) => void } = {},
+  opts: { signal?: AbortSignal; maxTokens?: number; temperature?: number; onReasoning?: (chunk: string) => void } = {},
 ): AsyncGenerator<string> {
   const maxTokens = opts.maxTokens ?? 16000;
   let res: Response;
@@ -148,8 +148,9 @@ export async function* streamChat(
         produced = true;
         yield j.delta.text;
       } else if (j.type === 'content_block_delta' && j.delta?.type === 'thinking_delta') {
-        reasoned += j.delta.thinking?.length ?? 0;
-        opts.onReasoning?.(reasoned);
+        const th = j.delta.thinking ?? '';
+        reasoned += th.length;
+        if (th) opts.onReasoning?.(th);
       }
     } else {
       const delta = j.choices?.[0]?.delta ?? {};
@@ -157,7 +158,7 @@ export async function* streamChat(
       const r = delta.reasoning ?? delta.reasoning_content;
       if (typeof r === 'string' && r) {
         reasoned += r.length;
-        opts.onReasoning?.(reasoned);
+        opts.onReasoning?.(r);
       }
       const t = delta.content;
       if (typeof t === 'string' && t) {
